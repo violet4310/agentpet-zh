@@ -1,0 +1,53 @@
+name: Build Localized AgentPet (macOS arm64)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-app:
+    name: Build AgentPet.app (zh-Hans + Custom Personas)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Build native arm64 AgentPet.app
+        run: |
+          set -euo pipefail
+          swift build -c release --arch arm64
+          BINDIR="$(swift build -c release --arch arm64 --show-bin-path)"
+          APP="$PWD/build/AgentPet.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+
+          cp "$BINDIR/agentpet" "$APP/Contents/MacOS/agentpet"
+          cp scripts/AppInfo.plist "$APP/Contents/Info.plist"
+          SHORT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $SHORT_VERSION" "$APP/Contents/Info.plist"
+          [ -f scripts/AppIcon.icns ] && cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+
+          for lproj in Localizations/*.lproj; do
+            [ -d "$lproj" ] && cp -R "$lproj" "$APP/Contents/Resources/"
+          done
+          if [ -d "$BINDIR/AgentPet_agentpet.bundle" ]; then
+            cp -R "$BINDIR/AgentPet_agentpet.bundle" "$APP/Contents/Resources/"
+          fi
+          if [ -d "$BINDIR/Sparkle.framework" ]; then
+            ditto "$BINDIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+            install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/agentpet" 2>/dev/null || true
+            codesign --force --sign - "$APP/Contents/Frameworks/Sparkle.framework"
+          fi
+          codesign --force --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$PWD/build/AgentPet-zh-arm64.zip"
+          ls -lh "$PWD/build/AgentPet-zh-arm64.zip"
+
+      - name: Upload AgentPet-zh-arm64.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentPet-zh-arm64
+          path: build/AgentPet-zh-arm64.zip
+          retention-days: 14
