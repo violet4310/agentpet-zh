@@ -211,7 +211,10 @@ private struct SoundRow: View {
     let onReset: () -> Void
 
     private var sourceLabel: String {
-        customPath.isEmpty ? "Default" : (customPath as NSString).lastPathComponent
+        if customPath.isEmpty {
+            return NSLocalizedString("Auto pet voice", comment: "default per-pet voice sound")
+        }
+        return (customPath as NSString).lastPathComponent
     }
 
     var body: some View {
@@ -318,11 +321,11 @@ private struct GeneralTab: View {
                     Spacer()
                     ColorSwitch(isOn: $breaks.enabled)
                 }
-                Stepper("Work for: \(breaks.workIntervalMinutes) min",
+                Stepper(String(format: NSLocalizedString("Work for: %d min", comment: "break work interval"), breaks.workIntervalMinutes),
                         value: $breaks.workIntervalMinutes, in: 15...240, step: 15)
                     .disabled(!breaks.enabled)
                     .opacity(breaks.enabled ? 1 : 0.5)
-                Stepper("Break length: \(breaks.breakLengthMinutes) min",
+                Stepper(String(format: NSLocalizedString("Break length: %d min", comment: "break length"), breaks.breakLengthMinutes),
                         value: $breaks.breakLengthMinutes, in: 1...30, step: 1)
                     .disabled(!breaks.enabled)
                     .opacity(breaks.enabled ? 1 : 0.5)
@@ -363,7 +366,7 @@ private struct GeneralTab: View {
                                 Text("Installed , needs a one-time trust (tap ?)")
                                     .font(.caption).foregroundStyle(.orange)
                             } else if let note = agent.note {
-                                Text(note).font(.caption).foregroundStyle(.secondary)
+                                Text(NSLocalizedString(note, comment: "agent integration note")).font(.caption).foregroundStyle(.secondary)
                             } else if model.isInstalled(agent.kind) {
                                 Text("Hook installed").font(.caption).foregroundStyle(.green)
                             }
@@ -377,7 +380,7 @@ private struct GeneralTab: View {
                             .help("How to connect Codex")
                         }
                         if agent.isSupported {
-                            Button(model.isInstalled(agent.kind) ? "Remove" : "Install") {
+                            Button(LocalizedStringKey(model.isInstalled(agent.kind) ? "Remove" : "Install")) {
                                 model.toggleInstall(agent.kind)
                             }
                         } else {

@@ -41,12 +41,17 @@ final class SoundSettings: ObservableObject {
     }
 
     /// Plays the configured sound for an event, if enabled.
-    func play(_ event: Event) {
-        guard isEnabled(event) else { return }
+    /// When no custom file is uploaded, automatically looks for a character-specific
+    /// voice pack in `~/.agentpet/sounds/<petPrefix>-<event>.m4a` before falling back
+    /// to the macOS system sound.
+    func play(_ event: Event, ignoreEnabled: Bool = false) {
+        guard ignoreEnabled || isEnabled(event) else { return }
         let sound: NSSound?
         let path = customPath(event)
         if !path.isEmpty, FileManager.default.fileExists(atPath: path) {
             sound = NSSound(contentsOfFile: path, byReference: true)
+        } else if let petSoundPath = resolvedPetSoundPath(for: event) {
+            sound = NSSound(contentsOfFile: petSoundPath, byReference: true)
         } else {
             sound = NSSound(named: event == .waiting ? Self.defaultWaiting : Self.defaultDone)
         }
@@ -54,13 +59,27 @@ final class SoundSettings: ObservableObject {
         sound?.play()
     }
 
+    private func resolvedPetSoundPath(for event: Event) -> String? {
+        let petID = PetController.shared.selectedPetID ?? ""
+        let prefix: String
+        if petID.contains("nailong") { prefix = "nailong" }
+        else if petID.contains("pepe") { prefix = "pepe" }
+        else if petID.contains("luoxiaohei") { prefix = "luoxiaohei" }
+        else { prefix = "chime" }
+        for ext in ["m4a", "wav", "aiff", "mp3"] {
+            let candidate = soundsDir.appendingPathComponent("\(prefix)-\(event.rawValue).\(ext)").path
+            if FileManager.default.fileExists(atPath: candidate) { return candidate }
+        }
+        return nil
+    }
+
     /// Prompts for an audio file and sets it as the custom sound for an event.
     func upload(for event: Event) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose a sound file"
+        panel.prompt = NSLocalizedString("Choose", comment: "open panel confirm")
+        panel.message = NSLocalizedString("Choose a sound file", comment: "open panel prompt")
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let fm = FileManager.default
